@@ -19,10 +19,10 @@ export function RSVPForm() {
   const [formData, setFormData] = useState({
     name: '',
     email: '',
-    attendance: 'yes' as 'yes' | 'no',
-    dietaryOption: 'standard' as 'standard' | 'vegetarian' | 'vegan' | 'no-beef-pork',
-    hasMedicalAllergies: false,
-    allergyDetails: ''
+    is_attending: true as boolean,
+    standard_preference: 'None' as 'None' | 'Vegan' | 'Halal' | 'Vegetarian',
+    has_medical_allergy: false,
+    raw_dietary_notes: ''
   });
 
   useEffect(() => {
@@ -40,19 +40,34 @@ export function RSVPForm() {
       return;
     }
 
-    if (formData.hasMedicalAllergies && !formData.allergyDetails.trim()) {
+    if (formData.has_medical_allergy && !formData.raw_dietary_notes.trim()) {
       toast.error('Please specify your medical allergies');
       return;
     }
 
-    const rsvp = {
+    // Per spec: if is_attending = false, drop record entirely — do not save to DB
+    if (!formData.is_attending) {
+      setSubmitted(true);
+      return;
+    }
+
+const rsvp = {
       id: `rsvp_${Date.now()}`,
       eventId: eventId!,
-      ...formData,
+      name: formData.name,
+      email: formData.email,
+      
+      // Fix: Force TypeScript to recognize the exact literal types
+      attendance: (formData.is_attending ? "yes" : "no") as "yes" | "no",
+      
+      dietaryOption: formData.standard_preference,
+      hasMedicalAllergies: formData.has_medical_allergy,
+      dietaryNotes: formData.has_medical_allergy ? formData.raw_dietary_notes : '',
       submittedAt: new Date().toISOString()
     };
 
     saveRSVP(rsvp);
+
     setSubmitted(true);
     toast.success('RSVP submitted successfully!');
   };
@@ -141,12 +156,11 @@ export function RSVPForm() {
                 </div>
               </div>
 
-              {/* Attendance */}
               <div className="space-y-3">
                 <Label>Will you attend? *</Label>
                 <RadioGroup
-                  value={formData.attendance}
-                  onValueChange={(value) => setFormData({ ...formData, attendance: value as any })}
+                  value={formData.is_attending ? 'yes' : 'no'}
+                  onValueChange={(value) => setFormData({ ...formData, is_attending: value === 'yes' })}
                 >
                   <div className="flex items-center space-x-2">
                     <RadioGroupItem value="yes" id="yes" />
@@ -164,36 +178,36 @@ export function RSVPForm() {
               </div>
 
               {/* Dietary Options (only if attending) */}
-              {formData.attendance === 'yes' && (
+              {formData.is_attending && (
                 <>
                   <div className="space-y-3">
-                    <Label>Dietary Preference *</Label>
+                    <Label>Dietary Preference</Label>
                     <RadioGroup
-                      value={formData.dietaryOption}
-                      onValueChange={(value) => setFormData({ ...formData, dietaryOption: value as any })}
+                      value={formData.standard_preference}
+                      onValueChange={(value) => setFormData({ ...formData, standard_preference: value as any })}
                     >
                       <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="standard" id="standard" />
-                        <Label htmlFor="standard" className="font-normal cursor-pointer">
-                          Standard
+                        <RadioGroupItem value="None" id="none" />
+                        <Label htmlFor="none" className="font-normal cursor-pointer">
+                          None (Standard)
                         </Label>
                       </div>
                       <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="vegetarian" id="vegetarian" />
+                        <RadioGroupItem value="Vegetarian" id="vegetarian" />
                         <Label htmlFor="vegetarian" className="font-normal cursor-pointer">
                           Vegetarian
                         </Label>
                       </div>
                       <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="vegan" id="vegan" />
+                        <RadioGroupItem value="Vegan" id="vegan" />
                         <Label htmlFor="vegan" className="font-normal cursor-pointer">
                           Vegan
                         </Label>
                       </div>
                       <div className="flex items-center space-x-2">
-                        <RadioGroupItem value="no-beef-pork" id="no-beef-pork" />
-                        <Label htmlFor="no-beef-pork" className="font-normal cursor-pointer">
-                          No Beef/Pork
+                        <RadioGroupItem value="Halal" id="halal" />
+                        <Label htmlFor="halal" className="font-normal cursor-pointer">
+                          Halal
                         </Label>
                       </div>
                     </RadioGroup>
@@ -204,12 +218,12 @@ export function RSVPForm() {
                     <div className="flex items-start space-x-2">
                       <Checkbox
                         id="allergies"
-                        checked={formData.hasMedicalAllergies}
+                        checked={formData.has_medical_allergy}
                         onCheckedChange={(checked) => 
                           setFormData({ 
                             ...formData, 
-                            hasMedicalAllergies: checked as boolean,
-                            allergyDetails: checked ? formData.allergyDetails : ''
+                            has_medical_allergy: checked as boolean,
+                            raw_dietary_notes: checked ? formData.raw_dietary_notes : ''
                           })
                         }
                       />
@@ -224,7 +238,7 @@ export function RSVPForm() {
                     </div>
 
                     {/* Conditional Text Box */}
-                    {formData.hasMedicalAllergies && (
+                    {formData.has_medical_allergy && (
                       <div className="space-y-2 mt-3">
                         <Label htmlFor="allergyDetails">
                           Please specify ingredients (e.g., shrimp, peanuts) *
@@ -232,8 +246,8 @@ export function RSVPForm() {
                         <Textarea
                           id="allergyDetails"
                           placeholder="List all ingredients you're allergic to..."
-                          value={formData.allergyDetails}
-                          onChange={(e) => setFormData({ ...formData, allergyDetails: e.target.value })}
+                          value={formData.raw_dietary_notes}
+                          onChange={(e) => setFormData({ ...formData, raw_dietary_notes: e.target.value })}
                           rows={3}
                           className="bg-white"
                           required

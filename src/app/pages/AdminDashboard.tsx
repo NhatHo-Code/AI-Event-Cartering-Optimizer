@@ -99,11 +99,11 @@ export function AdminDashboard() {
                           <span className="font-semibold">${event.maxBudget.toLocaleString()}</span>
                         </div>
                         <div className="flex gap-2 mt-4">
-                          <Badge variant={event.ticketType === 'paid' ? 'default' : 'secondary'} className="text-xs">
-                            {event.ticketType}
+                          <Badge variant={event.ticketType === 'Free' ? 'secondary' : 'default'} className="text-xs">
+                            {event.ticketType.replace(/_/g, ' ')}
                           </Badge>
                           <Badge variant="outline" className="text-xs">
-                            {event.registrationModel}
+                            {event.registrationModel.replace(/_/g, ' ')}
                           </Badge>
                         </div>
                       </div>

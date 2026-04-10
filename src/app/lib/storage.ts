@@ -7,9 +7,23 @@ export interface Event {
   headcountLimit: number;
   maxBudget: number;
   basePricePerMeal: number;
-  category: 'hackathon' | 'workshop' | 'party';
-  ticketType: 'paid' | 'free';
-  registrationModel: 'open' | 'application';
+  category:
+    | 'Corporate_Internal'
+    | 'VIP_Exclusive'
+    | 'Academic_Conference'
+    | 'Networking_Social'
+    | 'Public_Community';
+  ticketType:
+    | 'Premium_Paid'
+    | 'Standard_Paid'
+    | 'Deposit_Based'
+    | 'Donation_Based'
+    | 'Free';
+  registrationModel:
+    | 'Application_Based'
+    | 'Strict_Pre_Reg'
+    | 'Simple_RSVP'
+    | 'Walk_Ins_Allowed';
   createdAt: string;
   rsvpUrl: string;
 }

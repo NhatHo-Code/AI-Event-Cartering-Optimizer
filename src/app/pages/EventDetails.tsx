@@ -24,7 +24,7 @@ export function EventDetails() {
   const [event, setEvent] = useState<Event | null>(null);
   const [rsvps, setRSVPs] = useState<RSVP[]>([]);
   const [aiRecommendation, setAIRecommendation] = useState<AIRecommendation | null>(null);
-  const [overridePercentage, setOverridePercentage] = useState<number>(100);
+  const [earOverride, setEarOverride] = useState<number | null>(null); // null = use AI-computed EAR
   const [feedback, setFeedback] = useState<PostEventFeedback | null>(null);
   const [feedbackForm, setFeedbackForm] = useState({
     actualWasteStandard: '',
@@ -75,12 +75,16 @@ export function EventDetails() {
 
   const downloadVendorPO = () => {
     if (event && aiRecommendation) {
+      // Zero-Variance Preservation: EAR override only affects standard meals.
+      // Special meals (vegetarian, vegan, halal + medical allergies) are always kept at 100%.
+      const effectiveEAR = earOverride !== null ? earOverride / 100 : aiRecommendation.noShowRate;
       const adjustedRecommendation = {
         ...aiRecommendation,
-        standardMeals: Math.ceil(aiRecommendation.standardMeals * (overridePercentage / 100)),
-        vegetarianMeals: Math.ceil(aiRecommendation.vegetarianMeals * (overridePercentage / 100)),
-        veganMeals: Math.ceil(aiRecommendation.veganMeals * (overridePercentage / 100)),
-        noBeefPorkMeals: Math.ceil(aiRecommendation.noBeefPorkMeals * (overridePercentage / 100)),
+        standardMeals: Math.ceil(dietaryCounts.standard * (1 - effectiveEAR)),
+        // Special meals preserved at full count regardless of EAR
+        vegetarianMeals: aiRecommendation.vegetarianMeals,
+        veganMeals: aiRecommendation.veganMeals,
+        noBeefPorkMeals: aiRecommendation.noBeefPorkMeals,
       };
       
       adjustedRecommendation.totalCost = 
@@ -167,8 +171,8 @@ export function EventDetails() {
             </div>
             <div className="flex gap-2">
               <Badge variant="outline" className="capitalize">{event.category}</Badge>
-              <Badge variant={event.ticketType === 'paid' ? 'default' : 'secondary'}>
-                {event.ticketType}
+              <Badge variant={event.ticketType === 'Free' ? 'secondary' : 'default'}>
+                {event.ticketType.replace(/_/g, ' ')}
               </Badge>
             </div>
           </div>
@@ -451,65 +455,91 @@ export function EventDetails() {
                   {/* Manual Override Slider */}
                   <div className="space-y-4">
                     <div className="flex items-center justify-between">
-                      <Label className="font-semibold">Manual Override Percentage</Label>
-                      <span className="text-2xl font-bold text-blue-600">{overridePercentage}%</span>
+                      <div>
+                        <Label className="font-semibold">Manual EAR Override</Label>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          AI computed: {(aiRecommendation.noShowRate * 100).toFixed(0)}% expected attrition
+                        </p>
+                      </div>
+                      <div className="text-right">
+                        <span className="text-2xl font-bold text-blue-600">
+                          {earOverride !== null ? earOverride : (aiRecommendation.noShowRate * 100).toFixed(0)}%
+                        </span>
+                        {earOverride !== null && (
+                          <button
+                            onClick={() => setEarOverride(null)}
+                            className="block text-xs text-gray-400 hover:text-gray-600 mt-0.5 ml-auto"
+                          >
+                            Reset to AI
+                          </button>
+                        )}
+                      </div>
                     </div>
                     <Slider
-                      value={[overridePercentage]}
-                      onValueChange={(value) => setOverridePercentage(value[0])}
-                      min={50}
-                      max={150}
-                      step={5}
+                      value={[earOverride !== null ? earOverride : Math.round(aiRecommendation.noShowRate * 100)]}
+                      onValueChange={(value) => setEarOverride(value[0])}
+                      min={0}
+                      max={50}
+                      step={1}
                       className="w-full"
                     />
                     <p className="text-sm text-gray-600">
-                      Adjust meal quantities from 50% to 150% of AI recommendation
+                      Drag to override the Expected Attrition Rate (0% – 50%). Only standard meals are reduced — special dietary meals are always preserved at 100%.
                     </p>
                   </div>
 
                   <Separator />
 
-                  {/* Adjusted Quantities */}
+                  {/* Adjusted Quantities — Zero-Variance Preservation applied */}
                   <div>
                     <h3 className="font-semibold mb-3">Final Order Quantities</h3>
-                    <div className="grid gap-3 md:grid-cols-2">
-                      <div className="p-4 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-600">Standard</p>
-                        <p className="text-2xl font-bold">
-                          {Math.ceil(aiRecommendation.standardMeals * (overridePercentage / 100))}
-                        </p>
-                      </div>
-                      <div className="p-4 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-600">Vegetarian</p>
-                        <p className="text-2xl font-bold">
-                          {Math.ceil(aiRecommendation.vegetarianMeals * (overridePercentage / 100))}
-                        </p>
-                      </div>
-                      <div className="p-4 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-600">Vegan</p>
-                        <p className="text-2xl font-bold">
-                          {Math.ceil(aiRecommendation.veganMeals * (overridePercentage / 100))}
-                        </p>
-                      </div>
-                      <div className="p-4 bg-gray-50 rounded-lg">
-                        <p className="text-sm text-gray-600">No Beef/Pork</p>
-                        <p className="text-2xl font-bold">
-                          {Math.ceil(aiRecommendation.noBeefPorkMeals * (overridePercentage / 100))}
-                        </p>
-                      </div>
-                    </div>
+                    {(() => {
+                      const effectiveEAR = earOverride !== null ? earOverride / 100 : aiRecommendation.noShowRate;
+                      const finalStandard = Math.ceil(dietaryCounts.standard * (1 - effectiveEAR));
+                      return (
+                        <div className="grid gap-3 md:grid-cols-2">
+                          <div className="p-4 bg-gray-50 rounded-lg">
+                            <p className="text-sm text-gray-600">Standard</p>
+                            <p className="text-2xl font-bold">{finalStandard}</p>
+                            <p className="text-xs text-gray-400 mt-1">
+                              Reduced by EAR ({(effectiveEAR * 100).toFixed(0)}%)
+                            </p>
+                          </div>
+                          <div className="p-4 bg-green-50 rounded-lg border border-green-200">
+                            <p className="text-sm text-gray-600">Vegetarian</p>
+                            <p className="text-2xl font-bold">{aiRecommendation.vegetarianMeals}</p>
+                            <p className="text-xs text-green-600 mt-1">100% preserved</p>
+                          </div>
+                          <div className="p-4 bg-green-50 rounded-lg border border-green-200">
+                            <p className="text-sm text-gray-600">Vegan</p>
+                            <p className="text-2xl font-bold">{aiRecommendation.veganMeals}</p>
+                            <p className="text-xs text-green-600 mt-1">100% preserved</p>
+                          </div>
+                          <div className="p-4 bg-green-50 rounded-lg border border-green-200">
+                            <p className="text-sm text-gray-600">Halal / No Beef/Pork</p>
+                            <p className="text-2xl font-bold">{aiRecommendation.noBeefPorkMeals}</p>
+                            <p className="text-xs text-green-600 mt-1">100% preserved</p>
+                          </div>
+                        </div>
+                      );
+                    })()}
                     <div className="mt-4 p-4 bg-blue-50 border border-blue-200 rounded-lg">
-                      <p className="text-sm text-gray-600">Total Cost (with override)</p>
-                      <p className="text-3xl font-bold text-blue-700">
-                        ${Math.ceil(
-                          (aiRecommendation.standardMeals + 
-                           aiRecommendation.vegetarianMeals + 
-                           aiRecommendation.veganMeals + 
-                           aiRecommendation.noBeefPorkMeals) * 
-                          (overridePercentage / 100) * 
-                          event.basePricePerMeal
-                        ).toLocaleString()}
-                      </p>
+                      {(() => {
+                        const effectiveEAR = earOverride !== null ? earOverride / 100 : aiRecommendation.noShowRate;
+                        const finalStandard = Math.ceil(dietaryCounts.standard * (1 - effectiveEAR));
+                        const totalCost = (
+                          finalStandard +
+                          aiRecommendation.vegetarianMeals +
+                          aiRecommendation.veganMeals +
+                          aiRecommendation.noBeefPorkMeals
+                        ) * event.basePricePerMeal;
+                        return (
+                          <>
+                            <p className="text-sm text-gray-600">Total Cost (EAR applied to standard only)</p>
+                            <p className="text-3xl font-bold text-blue-700">${totalCost.toLocaleString()}</p>
+                          </>
+                        );
+                      })()}
                     </div>
                   </div>
 
